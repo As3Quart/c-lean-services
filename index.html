@@ -32,6 +32,9 @@
     .empty{color:var(--muted);text-align:center;padding:22px 8px}
     footer{position:fixed;bottom:0;left:0;right:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#ffffffed;border-top:1px solid var(--line);text-align:center;color:var(--muted);font-size:11px;backdrop-filter:blur(10px)}
     .note{font-size:12px;color:var(--muted);line-height:1.5}.fieldrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    #lock{position:fixed;inset:0;z-index:9;background:var(--bg);padding:30vh 30px;text-align:center}
+    .grp{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0}.grp summary{font-weight:700;cursor:pointer}.it{display:flex;align-items:center;gap:6px;margin-top:8px}.it span{flex:1;font-size:14px}.it input{width:58px;margin:0;padding:8px;text-align:center}.it button{width:40px}
+    #print h1,#print h2{color:#087db5}
     #print{display:none}
     @media print{body{background:#fff;color:#000}header,main,footer{display:none!important}#print{display:block;padding:8mm;font-size:13px}#print table{width:100%;border-collapse:collapse;margin:16px 0}#print td,#print th{border-bottom:1px solid #ccc;padding:6px;text-align:right}#print td:first-child,#print th:first-child{text-align:left}}
     @media(min-width:600px){.grid{grid-template-columns:repeat(3,1fr)}}
@@ -45,9 +48,9 @@
     <div class="grid">
       <button class="tile" onclick="show('clients')"><span class="ico">👥</span><b>Mes clients</b><small>Fiches et coordonnées</small></button>
       <button class="tile" onclick="show('devis')"><span class="ico">📝</span><b>Mes devis</b><small>Création personnalisée</small></button>
-      <button class="tile" onclick="soon('Factures')"><span class="ico">🧾</span><b>Mes factures</b><small>Facturation et PDF</small></button>
+      <button class="tile" onclick="show('factures')"><span class="ico">🧾</span><b>Mes factures</b><small>Facturation et PDF</small></button>
       <button class="tile" onclick="show('catalogue')"><span class="ico">📚</span><b>Mon catalogue</b><small>Prestations et tarifs</small></button>
-      <button class="tile" onclick="soon('Paiements')"><span class="ico">💶</span><b>Mes paiements</b><small>Payé / à régler</small></button>
+      <button class="tile" onclick="show('paiements')"><span class="ico">💶</span><b>Mes paiements</b><small>Payé / à régler</small></button>
       <button class="tile" onclick="show('backup')"><span class="ico">🔐</span><b>Sauvegardes</b><small>Exporter / restaurer</small></button>
     </div>
     <div class="panel"><div class="status"><span class="dot"></span> Stockage local sur cet appareil</div><p class="note">Cette première maquette ne transmet pas les fiches clients à un serveur. Les données de démonstration restent dans le stockage du navigateur sur cet iPhone.</p></div>
@@ -70,7 +73,7 @@
 
   <section id="catalogue" class="hidden">
     <div class="topline"><button class="back" onclick="show('home')">← Retour</button><h2>Mon catalogue</h2></div>
-    <div class="panel"><h2>Ajouter une prestation</h2><label>Nom</label><input id="pn"><label>Prix (€)</label><input id="pp" type="number" step="0.01" min="0"><button onclick="addItem()">Ajouter</button></div>
+    <div class="panel"><h2>Ajouter une prestation</h2><label>Nom</label><input id="pn"><label>Groupe</label><select id="pg"></select><label>Prix (€)</label><input id="pp" type="number" step="0.01" min="0"><button onclick="addItem()">Ajouter</button></div>
     <div class="panel"><p class="note">Touche un prix pour le modifier.</p><div id="catList"></div></div>
   </section>
 
@@ -78,10 +81,9 @@
     <div class="topline"><button class="back" onclick="show('home')">← Retour</button><h2>Mes devis</h2></div>
     <div class="panel"><h2>Nouveau devis</h2>
       <label>Client</label><select id="dclient"></select>
-      <label>Prestation</label><select id="ditem" onchange="pick()"></select>
-      <label>Désignation</label><input id="dname">
-      <div class="fieldrow"><div><label>Quantité (ou h, m²)</label><input id="dqty" type="number" step="0.01" min="0" value="1"></div><div><label>Prix unitaire (€)</label><input id="dprice" type="number" step="0.01" min="0"></div></div>
-      <button class="secondary" onclick="addLine()">Ajouter la ligne</button>
+      <div id="picker"></div>
+      <details class="grp"><summary>Ligne libre</summary><label>Désignation</label><input id="dname"><div class="fieldrow"><div><label>Quantité</label><input id="dqty" type="number" step="0.01" value="1"></div><div><label>Prix (€)</label><input id="dprice" type="number" step="0.01"></div></div><button class="secondary" onclick="addLine()">Ajouter la ligne</button></details>
+      <div class="fieldrow"><div><label>Frais de déplacement (€)</label><input id="dfee" type="number" step="0.01" min="0" oninput="renderLines()"></div><div><label>Remise (€)</label><input id="ddisc" type="number" step="0.01" min="0" oninput="renderLines()"></div></div>
       <div id="lines"></div>
       <div class="actions"><button onclick="saveQuote()">Enregistrer le devis</button></div>
     </div>
@@ -89,11 +91,24 @@
     <div class="panel"><h2>Devis enregistrés</h2><div id="quoteList"></div></div>
   </section>
 
+  <section id="factures" class="hidden">
+    <div class="topline"><button class="back" onclick="show('home')">← Retour</button><h2>Mes factures</h2></div>
+    <div class="panel"><label>Ton nom et prénom (affichés avec « EI »)</label><input id="owner" onchange="localStorage.setItem('cls-owner',this.value.trim())"><p class="note">Le SIRET se saisit dans « Mes devis ».</p></div>
+    <div class="panel"><h2>Devis acceptés à facturer</h2><div id="todoList"></div></div>
+    <div class="panel"><h2>Factures</h2><div id="invList"></div></div>
+  </section>
+
+  <section id="paiements" class="hidden">
+    <div class="topline"><button class="back" onclick="show('home')">← Retour</button><h2>Mes paiements</h2></div>
+    <div class="panel" id="sums"></div>
+    <div class="panel"><div id="payList"></div></div>
+  </section>
+
   <section id="backup" class="hidden">
     <div class="topline"><button class="back" onclick="show('home')">← Retour</button><h2>Sauvegardes</h2></div>
     <div class="panel">
       <h2>Exporter mes données</h2>
-      <p class="note">Crée un fichier de sauvegarde contenant les clients, le catalogue et les devis. Garde-le dans un endroit privé sur ton ordinateur ou une clé USB.</p>
+      <p class="note">Crée un fichier de sauvegarde contenant les clients, le catalogue, les devis et les factures. Garde-le dans un endroit privé sur ton ordinateur ou une clé USB.</p>
       <button onclick="exportBackup()">Exporter la sauvegarde</button>
     </div>
     <div class="panel">
@@ -102,46 +117,88 @@
       <button class="secondary" onclick="importBackup()">Restaurer le fichier</button>
       <p class="note">La restauration remplace les données clients présentes dans cette application. Fais d'abord une sauvegarde si tu veux les conserver.</p>
     </div>
-    <div class="panel"><h2>Confidentialité</h2><p class="note">Ne partage pas le fichier de sauvegarde : il contient des données personnelles de tes clients. Cette maquette ne chiffre pas encore le fichier exporté. La protection par mot de passe et le chiffrement seront ajoutés avant d'y stocker des données réelles.</p></div>
+    <div class="panel"><h2>Code d’accès</h2><button onclick="setPin()">Définir ou changer le code</button><p class="note">Note-le bien : un code oublié ne peut pas être récupéré. Il ne chiffre pas les données.</p></div>
+    <div class="panel"><h2>Confidentialité</h2><p class="note">Ne partage pas le fichier de sauvegarde : il contient des données personnelles de tes clients. Cette maquette ne chiffre pas encore le fichier exporté. </p></div>
   </section>
 </main>
 <footer>Version de démarrage • Fonctionnement local après installation • C.Lean Services</footer>
 <div id="print"></div>
+<div id="lock" class="hidden"><h2>C.Lean Services</h2><input id="pin" type="password" inputmode="numeric" placeholder="Code"><button onclick="unlock()">Ouvrir</button></div>
 <script>
 const KEY='clean-services-clients-v1';
 let clients=[];
 function load(){try{clients=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){clients=[]}renderClients()}
 function save(){localStorage.setItem(KEY,JSON.stringify(clients));renderClients()}
-function show(id){document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden'));document.getElementById(id).classList.remove('hidden');if(id==='clients')renderClients();if(id==='catalogue')renderCat();if(id==='devis')renderDevis()}
+function show(id){document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden'));document.getElementById(id).classList.remove('hidden');if(id==='clients')renderClients();if(id==='catalogue')renderCat();if(id==='devis')renderDevis();if(id==='factures')renderInv();if(id==='paiements')renderPay()}
 function soon(name){alert(name+' : cette partie sera construite dans la prochaine étape. Pour le moment, utilise uniquement des données de test.')}
 
-const DEF=`Canapé 2 places:75|Canapé 3 places:95|Canapé 4 places:115|Canapé d'angle:130|Petit fauteuil:35|Fauteuil classique:45|Grand fauteuil:55|Fauteuil relax:60|Pouf:20|Matelas bébé:40|Matelas 1 personne (formule 1):55|Matelas 1 personne (formule 2):70|Matelas 140-160 cm (formule 1):75|Matelas 140-160 cm (formule 2):95|Matelas 180 cm (formule 1):90|Matelas 180 cm (formule 2):110|Tapis 120×170:35|Tapis 140×200:45|Tapis 160×230:55|Tapis 170×240:65|Tapis 200×290:80|Moquette jusqu'à 5 m²:30|Moquette 5 à 10 m²:50|Chaise en tissu:12|Lot de 4 chaises:40|Lot de 6 chaises:55|Tête de lit 90 cm:25|Tête de lit 140 cm:30|Tête de lit 160 cm:35|Tête de lit 180 cm:40|Petite fenêtre:8|Grande fenêtre:12|Porte-fenêtre:15|Baie vitrée:20|Ménage régulier (heure):24|Grand nettoyage (heure):28|Après travaux (heure):32|Locaux professionnels (heure):24|Nettoyage extérieur (m², minimum 40 €):4|Bac poubelle / container:4.5`;
+const LOGO='data:image/png;base64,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';
+const DEF=`Canapé 2 places:75|Canapé 3 places:95|Canapé 4 places:115|Canapé d'angle:130|Petit fauteuil:35|Fauteuil classique:45|Grand fauteuil:55|Fauteuil relax:60|Pouf:20|Matelas bébé:40|Matelas 1 personne (1 face):55|Matelas 1 personne (2 faces):70|Matelas 140-160 cm (1 face):75|Matelas 140-160 cm (2 faces):95|Matelas 180 cm (1 face):90|Matelas 180 cm (2 faces):110|Tapis 120×170:35|Tapis 140×200:45|Tapis 160×230:55|Tapis 170×240:65|Tapis 200×290:80|Moquette jusqu'à 5 m²:30|Moquette 5 à 10 m²:50|Chaise en tissu:12|Lot de 4 chaises:40|Lot de 6 chaises:55|Tête de lit 90 cm:25|Tête de lit 140 cm:30|Tête de lit 160 cm:35|Tête de lit 180 cm:40|Petite fenêtre:8|Grande fenêtre:12|Porte-fenêtre:15|Baie vitrée:20|Ménage régulier (heure):24|Grand nettoyage (heure):28|Après travaux (heure):32|Locaux professionnels (heure):24|Nettoyage extérieur (m², minimum 40 €):4|Bac poubelle / container:4.5`;
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 let catalog=read('cls-catalog',DEF.split('|').map(x=>{const[n,p]=x.split(':');return{n,p:+p}}));
-let quotes=read('cls-quotes',[]),lines=[];
+let quotes=read('cls-quotes',[]),lines=[],invoices=read('cls-invoices',[]);
+catalog.forEach(x=>x.n=x.n.replace('(formule 1)','(1 face)').replace('(formule 2)','(2 faces)'));
 const $=id=>document.getElementById(id);
 const eur=n=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
 const esc=t=>String(t||'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const total=l=>l.reduce((t,x)=>t+Math.round(x.q*x.p*100)/100,0);
-const keep=()=>{localStorage.setItem('cls-catalog',JSON.stringify(catalog));localStorage.setItem('cls-quotes',JSON.stringify(quotes))};
+const keep=()=>{localStorage.setItem('cls-catalog',JSON.stringify(catalog));localStorage.setItem('cls-quotes',JSON.stringify(quotes));localStorage.setItem('cls-invoices',JSON.stringify(invoices))};
 function row(box,title,sub,buttons){const d=document.createElement('div');d.className='record';d.innerHTML='<b>'+esc(title)+'</b><small>'+esc(sub)+'</small><div class="actions"></div>';buttons.forEach(([t,f,c])=>{const b=document.createElement('button');b.textContent=t;b.className=c||'secondary';b.onclick=f;d.lastChild.appendChild(b)});box.appendChild(d)}
-function renderCat(){const el=$('catList');el.innerHTML='';catalog.forEach((x,i)=>row(el,x.n,'',[[eur(x.p),()=>{const v=prompt('Nouveau prix',x.p);const n=parseFloat(String(v).replace(',','.'));if(n>=0){x.p=n;keep();renderCat()}}],['Supprimer',()=>{if(confirm('Supprimer cette prestation ?')){catalog.splice(i,1);keep();renderCat()}},'danger']]))}
-function addItem(){const n=$('pn').value.trim(),p=parseFloat($('pp').value);if(!n||!(p>=0))return alert('Indique un nom et un prix.');catalog.push({n,p});keep();$('pn').value=$('pp').value='';renderCat()}
-function pick(){const x=catalog[$('ditem').value];$('dname').value=x?x.n:'';$('dprice').value=x?x.p:''}
-function addLine(){const n=$('dname').value.trim(),q=parseFloat($('dqty').value),p=parseFloat($('dprice').value);if(!n||!(q>0)||!(p>=0))return alert('Complète la ligne.');lines.push({n,q,p});$('dqty').value=1;renderLines()}
-function renderLines(){const el=$('lines');el.innerHTML='';lines.forEach((l,i)=>row(el,l.n,l.q+' × '+eur(l.p),[['Retirer',()=>{lines.splice(i,1);renderLines()}]]));if(lines.length)el.insertAdjacentHTML('beforeend','<p><b>Total : '+eur(total(lines))+'</b></p>')}
-function renderDevis(){
- $('dclient').innerHTML='<option value="">Choisir un client</option>'+clients.map(c=>'<option value="'+c.id+'">'+esc(c.name)+'</option>').join('');
- $('ditem').innerHTML='<option value="">Ligne libre</option>'+catalog.map((x,i)=>'<option value="'+i+'">'+esc(x.n)+' – '+eur(x.p)+'</option>').join('');
- $('siret').value=localStorage.getItem('cls-siret')||'';pick();renderLines();
+const GROUPS=['Canapés','Fauteuils et poufs','Matelas','Tapis et moquettes','Chaises','Têtes de lit','Vitres','Ménage','Locaux professionnels','Extérieur','Poubelles','Autres'];
+const RULES=[/^Canapé/,/fauteuil|^Pouf/i,/^Matelas/,/^(Tapis|Moquette)/,/chaise/i,/^Tête/,/fenêtre|Baie|Vitr/i,/^(Ménage|Grand nettoyage|Après)/,/^Locaux/,/extérieur/i,/poubelle|container/i];
+const grp=x=>x.g||GROUPS[RULES.findIndex(r=>r.test(x.n))]||'Autres';
+const num=id=>Math.max(0,parseFloat($(id).value)||0);
+let editQ=null,editC=null;
+function groups(box,fill,open){GROUPS.forEach(g=>{const l=catalog.map((x,i)=>[x,i]).filter(a=>grp(a[0])===g);if(!l.length)return;const d=document.createElement('details');d.className='grp';d.open=open(l);d.innerHTML='<summary>'+g+'</summary>';l.forEach(a=>fill(d,a[0],a[1]));box.appendChild(d)})}
+function renderCat(){const el=$('catList');el.innerHTML='';$('pg').innerHTML=GROUPS.map(g=>'<option>'+g+'</option>').join('');
+ groups(el,(d,x,i)=>row(d,x.n,'',[[eur(x.p),()=>{const v=prompt('Nouveau prix',x.p);const n=parseFloat(String(v).replace(',','.'));if(n>=0){x.p=n;keep();renderCat()}}],['Supprimer',()=>{if(confirm('Supprimer cette prestation ?')){catalog.splice(i,1);keep();renderCat()}},'danger']]),()=>false)}
+function addItem(){const n=$('pn').value.trim(),p=parseFloat($('pp').value);if(!n||!(p>=0))return alert('Indique un nom et un prix.');catalog.push({n,p,g:$('pg').value});keep();$('pn').value=$('pp').value='';renderCat()}
+function setQty(x,q){const i=lines.findIndex(l=>l.n===x.n);if(q>0){if(i<0)lines.push({n:x.n,q,p:x.p});else lines[i].q=q}else if(i>=0)lines.splice(i,1);renderLines()}
+function renderPicker(){const el=$('picker');el.innerHTML='';
+ groups(el,(d,x)=>{const r=document.createElement('div');r.className='it';r.innerHTML='<span>'+esc(x.n)+'<br><small>'+eur(x.p)+'</small></span><button class="secondary">−</button><input type="number" min="0" step="0.01"><button>+</button>';const[,m,inp,pl]=r.children;inp.value=(lines.find(l=>l.n===x.n)||{q:0}).q;const set=q=>{q=Math.max(0,q||0);inp.value=q;setQty(x,q)};m.onclick=()=>set(+inp.value-1);pl.onclick=()=>set(+inp.value+1);inp.onchange=()=>set(+inp.value);d.appendChild(r)},l=>l.some(a=>lines.some(y=>y.n===a[0].n)))}
+function addLine(){const n=$('dname').value.trim(),q=parseFloat($('dqty').value),p=parseFloat($('dprice').value);if(!n||!(q>0)||!(p>=0))return alert('Complète la ligne.');lines.push({n,q,p});$('dname').value=$('dprice').value='';$('dqty').value=1;renderLines()}
+const extras=()=>[['Frais de déplacement',num('dfee')],['Remise',-num('ddisc')]].filter(a=>a[1]).map(([n,p])=>({n,q:1,p}));
+function renderLines(){const el=$('lines');el.innerHTML='';lines.forEach((l,i)=>row(el,l.n,l.q+' × '+eur(l.p),[['Retirer',()=>{lines.splice(i,1);renderPicker();renderLines()}]]));el.insertAdjacentHTML('beforeend','<p><b>Total : '+eur(total(lines.concat(extras())))+'</b></p>')}
+function renderDevis(){const sel=$('dclient').value;
+ $('dclient').innerHTML='<option value="">Choisir un client</option>'+clients.map(c=>'<option value="'+c.id+'">'+esc(c.name)+'</option>').join('');$('dclient').value=sel;
+ $('siret').value=localStorage.getItem('cls-siret')||'';renderPicker();renderLines();
  const el=$('quoteList');el.innerHTML=quotes.length?'':'<p class="empty">Aucun devis.</p>';
- quotes.slice().reverse().forEach(d=>row(el,d.num+' – '+d.client.name,d.date+' • '+eur(total(d.lines))+' • '+(d.ok?'Accepté':'En attente'),[['PDF',()=>printQuote(d)],[d.ok?'Remettre en attente':'Accepté',()=>{d.ok=!d.ok;keep();renderDevis()}]]));
-}
-function saveQuote(){const c=clients.find(c=>String(c.id)===$('dclient').value);if(!c)return alert('Choisis un client (crée-le dans « Mes clients »).');if(!lines.length)return alert('Ajoute au moins une ligne.');
- const y=new Date().getFullYear(),n=quotes.filter(q=>q.num.startsWith('D-'+y)).length+1;
- quotes.push({num:'D-'+y+'-'+String(n).padStart(3,'0'),date:new Date().toLocaleDateString('fr-FR'),client:{...c},lines,ok:false});lines=[];keep();renderDevis()}
+ quotes.slice().reverse().forEach(d=>{const done=invoices.some(f=>f.quote===d.num);const b=[['PDF',()=>printQuote(d)]];
+  if(!done)b.push([d.ok?'Remettre en attente':'Accepté',()=>{d.ok=!d.ok;keep();renderDevis()}],['Modifier',()=>loadQuote(d)],['Supprimer',()=>{if(confirm('Supprimer ce devis ?')){quotes.splice(quotes.indexOf(d),1);if(editQ===d)clearDraft();keep();renderDevis()}},'danger']);
+  row(el,d.num+' – '+d.client.name,d.date+' • '+eur(total(d.lines))+' • '+(done?'Facturé':d.ok?'Accepté':'En attente'),b)})}
+function clearDraft(){editQ=null;lines=[];$('dclient').value=$('dfee').value=$('ddisc').value=''}
+function loadQuote(d){editQ=d;const x=n=>d.lines.find(l=>l.n===n);$('dfee').value=x('Frais de déplacement')?.p||'';$('ddisc').value=x('Remise')?-x('Remise').p:'';lines=d.lines.filter(l=>l.n!=='Frais de déplacement'&&l.n!=='Remise').map(l=>({...l}));renderDevis();$('dclient').value=d.client.id;scrollTo(0,0);alert('Modifie le devis '+d.num+' puis enregistre.')}
+function saveQuote(){const c=clients.find(c=>String(c.id)===$('dclient').value);if(!c)return alert('Choisis un client (crée-le dans « Mes clients »).');if(!lines.length)return alert('Ajoute au moins une prestation.');
+ const all=lines.concat(extras());if(total(all)<0)return alert('La remise dépasse le total.');
+ if(editQ)Object.assign(editQ,{client:{...c},lines:all,ok:false});else{const y=new Date().getFullYear(),n=1+Math.max(0,...quotes.map(q=>q.num).concat(invoices.map(f=>f.quote)).filter(v=>v.startsWith('D-'+y)).map(v=>+v.split('-')[2]));quotes.push({num:'D-'+y+'-'+String(n).padStart(3,'0'),date:new Date().toLocaleDateString('fr-FR'),client:{...c},lines:all,ok:false})}
+ clearDraft();keep();renderDevis();alert('Devis enregistré.')}
+function setPin(){const v=prompt('Nouveau code (vide = aucun code)');if(v===null)return;if(v&&prompt('Confirme le code')!==v)return alert('Les codes sont différents.');localStorage.setItem('cls-pin',v);alert(v?'Code enregistré.':'Code supprimé.')}
+function unlock(){if($('pin').value===localStorage.getItem('cls-pin')){$('lock').classList.add('hidden');$('pin').value=''}else alert('Code incorrect.')}
+if(localStorage.getItem('cls-pin'))$('lock').classList.remove('hidden');
+function editClient(c){editC=c;['name','phone','email','address','notes'].forEach(k=>$('c'+k).value=c[k]||'');scrollTo(0,0)}
 function printQuote(d){const s=localStorage.getItem('cls-siret');if(!s&&!confirm('SIRET non renseigné. Continuer ?'))return;
- $('print').innerHTML='<h1>C.Lean Services</h1><p>69 rue Henri Barbusse, 59540 Caudry<br>06 31 43 00 19 – C.Lean-Services@hotmail.com'+(s?'<br>SIRET : '+esc(s):'')+'</p><h2>Devis '+d.num+'</h2><p>Date : '+d.date+' – Valable 30 jours</p><p><b>'+esc(d.client.name)+'</b><br>'+esc(d.client.address)+'</p><table><tr><th>Prestation</th><th>Qté</th><th>Prix unitaire</th><th>Montant</th></tr>'+d.lines.map(l=>'<tr><td>'+esc(l.n)+'</td><td>'+l.q+'</td><td>'+eur(l.p)+'</td><td>'+eur(total([l]))+'</td></tr>').join('')+'</table><h3>Total : '+eur(total(d.lines))+'</h3><p>TVA non applicable, art. 293 B du CGI</p><p style="margin-top:40px">Date, signature et mention « Bon pour accord » :</p>';
+ $('print').innerHTML='<img src="'+LOGO+'" width="70"><h1>C.Lean Services</h1><p>69 rue Henri Barbusse, 59540 Caudry<br>06 31 43 00 19 – C.Lean-Services@hotmail.com'+(s?'<br>SIRET : '+esc(s):'')+'</p><h2>Devis '+d.num+'</h2><p>Date : '+d.date+' – Valable 30 jours</p><p><b>'+esc(d.client.name)+'</b><br>'+esc(d.client.address)+'</p><table><tr><th>Prestation</th><th>Qté</th><th>Prix unitaire</th><th>Montant</th></tr>'+d.lines.map(l=>'<tr><td>'+esc(l.n)+'</td><td>'+l.q+'</td><td>'+eur(l.p)+'</td><td>'+eur(total([l]))+'</td></tr>').join('')+'</table><h3>Total : '+eur(total(d.lines))+'</h3><p>TVA non applicable, art. 293 B du CGI</p><p style="margin-top:40px">Date, signature et mention « Bon pour accord » :</p>';
+ window.print()}
+const day=d=>d.toLocaleDateString('fr-FR');
+function makeInvoice(q){
+ if(!localStorage.getItem('cls-siret')||!localStorage.getItem('cls-owner'))return alert('Renseigne d’abord ton nom (ici) et ton SIRET (dans « Mes devis »).');
+ const c=clients.find(x=>x.id===q.client.id)||q.client;
+ if(!c.address)return alert('L’adresse du client est obligatoire sur une facture.');
+ const done=prompt('Date de la prestation',day(new Date()));if(!done)return;
+ if(!confirm('Créer la facture ? Elle ne pourra plus être modifiée ni supprimée.'))return;
+ const y=new Date().getFullYear(),n=invoices.filter(f=>f.num.startsWith('F-'+y)).length+1;
+ invoices.push({num:'F-'+y+'-'+String(n).padStart(3,'0'),quote:q.num,date:day(new Date()),done,client:{...c},lines:q.lines.map(l=>({...l})),paid:''});keep();renderInv()}
+function togglePaid(f,again){if(f.paid){if(!confirm('Remettre « à régler » ?'))return;f.paid=''}else{const v=prompt('Date du paiement',day(new Date()));if(!v)return;f.paid=v}keep();again()}
+function invRow(el,f,again){row(el,f.num+' – '+f.client.name,f.date+' • '+eur(total(f.lines))+' • '+(f.paid?'Payée le '+f.paid:'À régler'),[['PDF',()=>printInvoice(f)],[f.paid?'Annuler le paiement':'Marquer payée',()=>togglePaid(f,again)]])}
+function renderInv(){$('owner').value=localStorage.getItem('cls-owner')||'';
+ const t=$('todoList'),todo=quotes.filter(q=>q.ok&&!invoices.some(f=>f.quote===q.num));t.innerHTML=todo.length?'':'<p class="empty">Aucun. Marque un devis « Accepté ».</p>';
+ todo.forEach(q=>row(t,q.num+' – '+q.client.name,eur(total(q.lines)),[['Créer la facture',()=>makeInvoice(q)]]));
+ const el=$('invList');el.innerHTML=invoices.length?'':'<p class="empty">Aucune facture.</p>';invoices.slice().reverse().forEach(f=>invRow(el,f,renderInv))}
+function renderPay(){const sum=p=>invoices.filter(p).reduce((t,f)=>t+total(f.lines),0);
+ $('sums').innerHTML='<p><b>À régler : '+eur(sum(f=>!f.paid))+'</b></p><p>Encaissé : '+eur(sum(f=>f.paid))+'</p>';
+ const el=$('payList');el.innerHTML=invoices.length?'':'<p class="empty">Aucune facture.</p>';invoices.slice().sort((a,b)=>!!a.paid-!!b.paid).forEach(f=>invRow(el,f,renderPay))}
+function printInvoice(f){const g=k=>esc(localStorage.getItem(k));
+ $('print').innerHTML='<img src="'+LOGO+'" width="70"><h1>C.Lean Services</h1><p>'+g('cls-owner')+' EI<br>69 rue Henri Barbusse, 59540 Caudry<br>06 31 43 00 19 – C.Lean-Services@hotmail.com<br>SIRET : '+g('cls-siret')+'</p><h2>Facture '+f.num+'</h2><p>Date d’émission : '+f.date+'<br>Date de la prestation : '+esc(f.done)+'<br>Devis : '+f.quote+'</p><p><b>'+esc(f.client.name)+'</b><br>'+esc(f.client.address)+'</p><table><tr><th>Prestation</th><th>Qté</th><th>Prix unitaire</th><th>Montant</th></tr>'+f.lines.map(l=>'<tr><td>'+esc(l.n)+'</td><td>'+l.q+'</td><td>'+eur(l.p)+'</td><td>'+eur(total([l]))+'</td></tr>').join('')+'</table><h3>Total : '+eur(total(f.lines))+'</h3><p>TVA non applicable, art. 293 B du CGI</p><p>'+(f.paid?'Payée le '+esc(f.paid):'Paiement à réception de la facture.')+'<br>Pas d’escompte pour paiement anticipé.<br>Clients professionnels : pénalités de retard au taux de trois fois le taux d’intérêt légal et indemnité forfaitaire de 40 € pour frais de recouvrement.</p>';
  window.print()}
 function renderClients(){
  const el=document.getElementById('clientList'); if(!el)return;
@@ -153,23 +210,25 @@ function renderClients(){
   const b=document.createElement('b');b.textContent=c.name;d.appendChild(b);
   const sm=document.createElement('small');sm.textContent=[c.phone,c.email,c.address].filter(Boolean).join(' • ');d.appendChild(sm);
   if(c.notes){const p=document.createElement('p');p.className='note';p.textContent=c.notes;d.appendChild(p)}
+  const ed=document.createElement('button');ed.className='secondary';ed.textContent='Modifier';ed.onclick=()=>editClient(c);d.appendChild(ed);
   const del=document.createElement('button');del.className='danger';del.textContent='Supprimer';del.onclick=()=>{if(confirm('Supprimer cette fiche client ?')){clients.splice(i,1);save()}};d.appendChild(del);
   el.appendChild(d);
  });
 }
 document.getElementById('clientForm').addEventListener('submit',e=>{
  e.preventDefault();
- clients.push({id:Date.now(),name:document.getElementById('cname').value.trim(),phone:document.getElementById('cphone').value.trim(),email:document.getElementById('cemail').value.trim(),address:document.getElementById('caddress').value.trim(),notes:document.getElementById('cnotes').value.trim(),createdAt:new Date().toISOString()});
- save();e.target.reset();alert('Fiche client enregistrée sur cet appareil.'); 
+ const data={};['name','phone','email','address','notes'].forEach(k=>data[k]=$('c'+k).value.trim());
+ if(editC&&clients.includes(editC))Object.assign(editC,data);else clients.push({id:Date.now(),...data,createdAt:new Date().toISOString()});
+ editC=null;save();e.target.reset();alert('Fiche client enregistrée sur cet appareil.');
 });
 function exportBackup(){
- const payload={app:'C.Lean Services',version:1,exportedAt:new Date().toISOString(),clients,catalog,quotes,siret:localStorage.getItem('cls-siret')||''};
+ const payload={app:'C.Lean Services',version:1,exportedAt:new Date().toISOString(),clients,catalog,quotes,invoices,owner:localStorage.getItem('cls-owner')||'',siret:localStorage.getItem('cls-siret')||''};
  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='CLeanServices-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(a.href);
 }
 function importBackup(){
  const f=document.getElementById('backupFile').files[0];if(!f){alert('Choisis un fichier de sauvegarde.');return}
- const r=new FileReader();r.onload=()=>{try{const data=JSON.parse(r.result);if(data.app!=='C.Lean Services'||!Array.isArray(data.clients))throw new Error();if(confirm('Remplacer les données actuelles par celles de cette sauvegarde ?')){clients=data.clients;if(data.catalog)catalog=data.catalog;if(data.quotes)quotes=data.quotes;if(data.siret)localStorage.setItem('cls-siret',data.siret);keep();save();alert('Sauvegarde restaurée.')}}catch(e){alert('Fichier invalide ou incompatible.')}};r.readAsText(f);
+ const r=new FileReader();r.onload=()=>{try{const data=JSON.parse(r.result);if(data.app!=='C.Lean Services'||!Array.isArray(data.clients))throw new Error();if(confirm('Remplacer les données actuelles par celles de cette sauvegarde ?')){clients=data.clients;if(data.catalog)catalog=data.catalog;if(data.quotes)quotes=data.quotes;if(data.invoices)invoices=data.invoices;if(data.owner)localStorage.setItem('cls-owner',data.owner);if(data.siret)localStorage.setItem('cls-siret',data.siret);keep();save();alert('Sauvegarde restaurée.')}}catch(e){alert('Fichier invalide ou incompatible.')}};r.readAsText(f);
 }
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}))}
 load();
