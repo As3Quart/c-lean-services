@@ -65,6 +65,7 @@
         <div class="fieldrow"><div><label>Téléphone</label><input id="cphone" type="tel" placeholder="06…"></div><div><label>E-mail</label><input id="cemail" type="email" placeholder="client@exemple.fr"></div></div>
         <label>Adresse</label><input id="caddress" autocomplete="street-address" placeholder="Adresse du client">
         <label>Notes</label><textarea id="cnotes" rows="2" placeholder="Accès, préférences, informations utiles…"></textarea>
+        <label style="display:block;margin-bottom:12px"><input type="checkbox" id="cpro" style="width:auto;margin:0 8px 0 0">Client professionnel</label>
         <button type="submit">Enregistrer le client</button>
       </form>
     </div>
@@ -191,7 +192,7 @@ function exportPDF(name){
 function setPin(){const v=prompt('Nouveau code (vide = aucun code)');if(v===null)return;if(v&&prompt('Confirme le code')!==v)return alert('Les codes sont différents.');localStorage.setItem('cls-pin',v);alert(v?'Code enregistré.':'Code supprimé.')}
 function unlock(){if($('pin').value===localStorage.getItem('cls-pin')){$('lock').classList.add('hidden');$('pin').value=''}else alert('Code incorrect.')}
 if(localStorage.getItem('cls-pin'))$('lock').classList.remove('hidden');
-function editClient(c){editC=c;['name','phone','email','address','notes'].forEach(k=>$('c'+k).value=c[k]||'');scrollTo(0,0)}
+function editClient(c){editC=c;$('cpro').checked=!!c.pro;['name','phone','email','address','notes'].forEach(k=>$('c'+k).value=c[k]||'');scrollTo(0,0)}
 function printQuote(d){const s=localStorage.getItem('cls-siret');if(!s&&!confirm('SIRET non renseigné. Continuer ?'))return;
  $('print').innerHTML='<img src="'+LOGO+'" width="70"><h1>C.Lean Services</h1><p>69 rue Henri Barbusse, 59540 Caudry<br>06 31 43 00 19 – C.Lean-Services@hotmail.com'+(s?'<br>SIRET : '+esc(s):'')+'</p><h2>Devis '+d.num+'</h2><p>Date : '+d.date+' – Valable 30 jours</p><p><b>'+esc(d.client.name)+'</b><br>'+esc(d.client.address)+'</p><table><tr><th>Prestation</th><th>Qté</th><th>Prix unitaire</th><th>Montant</th></tr>'+d.lines.map(l=>'<tr><td>'+esc(l.n)+'</td><td>'+l.q+'</td><td>'+eur(l.p)+'</td><td>'+eur(total([l]))+'</td></tr>').join('')+'</table><h3>Total : '+eur(total(d.lines))+'</h3><p>TVA non applicable, art. 293 B du CGI</p><p style="margin-top:40px">Date, signature et mention « Bon pour accord » :</p>';
  exportPDF(d.num)}
@@ -214,7 +215,7 @@ function renderPay(){const sum=p=>invoices.filter(p).reduce((t,f)=>t+total(f.lin
  $('sums').innerHTML='<p><b>À régler : '+eur(sum(f=>!f.paid))+'</b></p><p>Encaissé : '+eur(sum(f=>f.paid))+'</p>';
  const el=$('payList');el.innerHTML=invoices.length?'':'<p class="empty">Aucune facture.</p>';invoices.slice().sort((a,b)=>!!a.paid-!!b.paid).forEach(f=>invRow(el,f,renderPay))}
 function printInvoice(f){const g=k=>esc(localStorage.getItem(k));
- $('print').innerHTML='<img src="'+LOGO+'" width="70"><h1>C.Lean Services</h1><p>'+g('cls-owner')+' EI<br>69 rue Henri Barbusse, 59540 Caudry<br>06 31 43 00 19 – C.Lean-Services@hotmail.com<br>SIRET : '+g('cls-siret')+'</p><h2>Facture '+f.num+'</h2><p>Date d’émission : '+f.date+'<br>Date de la prestation : '+esc(f.done)+'<br>Devis : '+f.quote+'</p><p><b>'+esc(f.client.name)+'</b><br>'+esc(f.client.address)+'</p><table><tr><th>Prestation</th><th>Qté</th><th>Prix unitaire</th><th>Montant</th></tr>'+f.lines.map(l=>'<tr><td>'+esc(l.n)+'</td><td>'+l.q+'</td><td>'+eur(l.p)+'</td><td>'+eur(total([l]))+'</td></tr>').join('')+'</table><h3>Total : '+eur(total(f.lines))+'</h3><p>TVA non applicable, art. 293 B du CGI</p><p>'+(f.paid?'Payée le '+esc(f.paid):'Paiement à réception de la facture.')+'<br>Pas d’escompte pour paiement anticipé.<br>Clients professionnels : pénalités de retard au taux de trois fois le taux d’intérêt légal et indemnité forfaitaire de 40 € pour frais de recouvrement.</p>';
+ $('print').innerHTML='<img src="'+LOGO+'" width="70"><h1>C.Lean Services</h1><p>'+g('cls-owner')+' EI<br>69 rue Henri Barbusse, 59540 Caudry<br>06 31 43 00 19 – C.Lean-Services@hotmail.com<br>SIRET : '+g('cls-siret')+'</p><h2>Facture '+f.num+'</h2><p>Date d’émission : '+f.date+'<br>Date de la prestation : '+esc(f.done)+'<br>Devis : '+f.quote+'</p><p><b>'+esc(f.client.name)+'</b><br>'+esc(f.client.address)+'</p><table><tr><th>Prestation</th><th>Qté</th><th>Prix unitaire</th><th>Montant</th></tr>'+f.lines.map(l=>'<tr><td>'+esc(l.n)+'</td><td>'+l.q+'</td><td>'+eur(l.p)+'</td><td>'+eur(total([l]))+'</td></tr>').join('')+'</table><h3>Total : '+eur(total(f.lines))+'</h3><p>TVA non applicable, art. 293 B du CGI</p><p>'+(f.paid?'Payée le '+esc(f.paid):'Paiement à réception de la facture.')+'<br>Pas d’escompte pour paiement anticipé.'+(f.client.pro?'<br>Pénalités de retard : trois fois le taux d’intérêt légal. Indemnité forfaitaire de 40 € pour frais de recouvrement.':'')+'</p>';
  exportPDF(f.num)}
 function renderClients(){
  const el=document.getElementById('clientList'); if(!el)return;
@@ -233,7 +234,7 @@ function renderClients(){
 }
 document.getElementById('clientForm').addEventListener('submit',e=>{
  e.preventDefault();
- const data={};['name','phone','email','address','notes'].forEach(k=>data[k]=$('c'+k).value.trim());
+ const data={};['name','phone','email','address','notes'].forEach(k=>data[k]=$('c'+k).value.trim());data.pro=$('cpro').checked;
  if(editC&&clients.includes(editC))Object.assign(editC,data);else clients.push({id:Date.now(),...data,createdAt:new Date().toISOString()});
  editC=null;save();e.target.reset();alert('Fiche client enregistrée sur cet appareil.');
 });
