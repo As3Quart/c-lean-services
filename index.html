@@ -118,12 +118,14 @@
       <p class="note">La restauration remplace les données clients présentes dans cette application. Fais d'abord une sauvegarde si tu veux les conserver.</p>
     </div>
     <div class="panel"><h2>Code d’accès</h2><button onclick="setPin()">Définir ou changer le code</button><p class="note">Note-le bien : un code oublié ne peut pas être récupéré. Il ne chiffre pas les données.</p></div>
+    <div class="panel"><h2>Effacer les essais</h2><p class="note">Supprime tous les devis et factures. Clients et catalogue sont gardés. À ne plus utiliser après ta première vraie facture.</p><button class="danger" onclick="wipeTests()">Effacer les essais</button></div>
     <div class="panel"><h2>Confidentialité</h2><p class="note">Ne partage pas le fichier de sauvegarde : il contient des données personnelles de tes clients. Cette maquette ne chiffre pas encore le fichier exporté. </p></div>
   </section>
 </main>
 <footer>Version de démarrage • Fonctionnement local après installation • C.Lean Services</footer>
 <div id="print"></div>
 <div id="lock" class="hidden"><h2>C.Lean Services</h2><input id="pin" type="password" inputmode="numeric" placeholder="Code"><button onclick="unlock()">Ouvrir</button></div>
+<script src="jspdf.min.js"></script>
 <script>
 const KEY='clean-services-clients-v1';
 let clients=[];
@@ -172,13 +174,27 @@ function saveQuote(){const c=clients.find(c=>String(c.id)===$('dclient').value);
  const all=lines.concat(extras());if(total(all)<0)return alert('La remise dépasse le total.');
  if(editQ)Object.assign(editQ,{client:{...c},lines:all,ok:false});else{const y=new Date().getFullYear(),n=1+Math.max(0,...quotes.map(q=>q.num).concat(invoices.map(f=>f.quote)).filter(v=>v.startsWith('D-'+y)).map(v=>+v.split('-')[2]));quotes.push({num:'D-'+y+'-'+String(n).padStart(3,'0'),date:new Date().toLocaleDateString('fr-FR'),client:{...c},lines:all,ok:false})}
  clearDraft();keep();renderDevis();alert('Devis enregistré.')}
+function wipeTests(){if(prompt('Tous les devis et factures seront supprimés. Tape EFFACER pour confirmer.')!=='EFFACER')return;quotes=[];invoices=[];clearDraft();keep();alert('Essais effacés.')}
+function exportPDF(name){
+ if(!window.jspdf)return alert('Le fichier jspdf.min.js est absent du site.');
+ const doc=new jspdf.jsPDF({unit:'mm',format:'a4'});let y=15;
+ const clean=t=>t.replace(/[\u202f\u00a0]/g,' ');
+ const txt=h=>{const e=document.createElement('div');e.innerHTML=h;return clean(e.textContent)};
+ const need=h=>{if(y+h>282){doc.addPage();y=20}};
+ const write=(t,size,bold,blue)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.setTextColor(...(blue?[8,125,181]:[20,20,20]));doc.splitTextToSize(t,174).forEach(l=>{need(size*.5);doc.text(l,18,y);y+=size*.47})};
+ [...$('print').children].forEach(el=>{const t=el.tagName;
+  if(t==='IMG'){doc.addImage(LOGO,'PNG',18,y,22,22);y+=32}
+  else if(t==='TABLE'){y+=2;[...el.querySelectorAll('tr')].forEach((tr,i)=>{const c=[...tr.children].map(x=>clean(x.textContent));doc.setFont('helvetica',i?'normal':'bold');doc.setFontSize(10);doc.setTextColor(20,20,20);const n=doc.splitTextToSize(c[0],90);need(n.length*5+4);doc.text(n,18,y);doc.text(c[1],125,y,{align:'right'});doc.text(c[2],160,y,{align:'right'});doc.text(c[3],192,y,{align:'right'});y+=n.length*4.5;doc.setDrawColor(200);doc.line(18,y-1.5,192,y-1.5);y+=3.5});y+=3}
+  else{const size={H1:20,H2:15,H3:13}[t]||10.5,head=t[0]==='H';el.innerHTML.split(/<br\s*\/?>/).forEach((h,i)=>write(txt(h),size,head||(i===0&&/^<b>/.test(h)),t==='H1'||t==='H2'));y+=head?2:4}});
+ const file=new File([doc.output('blob')],name+'.pdf',{type:'application/pdf'});
+ if(navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file]}).catch(()=>{});else doc.save(name+'.pdf')}
 function setPin(){const v=prompt('Nouveau code (vide = aucun code)');if(v===null)return;if(v&&prompt('Confirme le code')!==v)return alert('Les codes sont différents.');localStorage.setItem('cls-pin',v);alert(v?'Code enregistré.':'Code supprimé.')}
 function unlock(){if($('pin').value===localStorage.getItem('cls-pin')){$('lock').classList.add('hidden');$('pin').value=''}else alert('Code incorrect.')}
 if(localStorage.getItem('cls-pin'))$('lock').classList.remove('hidden');
 function editClient(c){editC=c;['name','phone','email','address','notes'].forEach(k=>$('c'+k).value=c[k]||'');scrollTo(0,0)}
 function printQuote(d){const s=localStorage.getItem('cls-siret');if(!s&&!confirm('SIRET non renseigné. Continuer ?'))return;
  $('print').innerHTML='<img src="'+LOGO+'" width="70"><h1>C.Lean Services</h1><p>69 rue Henri Barbusse, 59540 Caudry<br>06 31 43 00 19 – C.Lean-Services@hotmail.com'+(s?'<br>SIRET : '+esc(s):'')+'</p><h2>Devis '+d.num+'</h2><p>Date : '+d.date+' – Valable 30 jours</p><p><b>'+esc(d.client.name)+'</b><br>'+esc(d.client.address)+'</p><table><tr><th>Prestation</th><th>Qté</th><th>Prix unitaire</th><th>Montant</th></tr>'+d.lines.map(l=>'<tr><td>'+esc(l.n)+'</td><td>'+l.q+'</td><td>'+eur(l.p)+'</td><td>'+eur(total([l]))+'</td></tr>').join('')+'</table><h3>Total : '+eur(total(d.lines))+'</h3><p>TVA non applicable, art. 293 B du CGI</p><p style="margin-top:40px">Date, signature et mention « Bon pour accord » :</p>';
- window.print()}
+ exportPDF(d.num)}
 const day=d=>d.toLocaleDateString('fr-FR');
 function makeInvoice(q){
  if(!localStorage.getItem('cls-siret')||!localStorage.getItem('cls-owner'))return alert('Renseigne d’abord ton nom (ici) et ton SIRET (dans « Mes devis »).');
@@ -199,7 +215,7 @@ function renderPay(){const sum=p=>invoices.filter(p).reduce((t,f)=>t+total(f.lin
  const el=$('payList');el.innerHTML=invoices.length?'':'<p class="empty">Aucune facture.</p>';invoices.slice().sort((a,b)=>!!a.paid-!!b.paid).forEach(f=>invRow(el,f,renderPay))}
 function printInvoice(f){const g=k=>esc(localStorage.getItem(k));
  $('print').innerHTML='<img src="'+LOGO+'" width="70"><h1>C.Lean Services</h1><p>'+g('cls-owner')+' EI<br>69 rue Henri Barbusse, 59540 Caudry<br>06 31 43 00 19 – C.Lean-Services@hotmail.com<br>SIRET : '+g('cls-siret')+'</p><h2>Facture '+f.num+'</h2><p>Date d’émission : '+f.date+'<br>Date de la prestation : '+esc(f.done)+'<br>Devis : '+f.quote+'</p><p><b>'+esc(f.client.name)+'</b><br>'+esc(f.client.address)+'</p><table><tr><th>Prestation</th><th>Qté</th><th>Prix unitaire</th><th>Montant</th></tr>'+f.lines.map(l=>'<tr><td>'+esc(l.n)+'</td><td>'+l.q+'</td><td>'+eur(l.p)+'</td><td>'+eur(total([l]))+'</td></tr>').join('')+'</table><h3>Total : '+eur(total(f.lines))+'</h3><p>TVA non applicable, art. 293 B du CGI</p><p>'+(f.paid?'Payée le '+esc(f.paid):'Paiement à réception de la facture.')+'<br>Pas d’escompte pour paiement anticipé.<br>Clients professionnels : pénalités de retard au taux de trois fois le taux d’intérêt légal et indemnité forfaitaire de 40 € pour frais de recouvrement.</p>';
- window.print()}
+ exportPDF(f.num)}
 function renderClients(){
  const el=document.getElementById('clientList'); if(!el)return;
  if(!clients.length){el.className='empty';el.textContent='Aucun client enregistré.';return}
